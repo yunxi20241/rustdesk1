@@ -474,6 +474,8 @@ class AndroidChannel {
   static final kPickImportDirectory = "pick_import_directory";
   static final kImportDirectory = "import_directory";
   static final kExportFiles = "export_files";
+  static final kStartRemoteSessionService = "start_remote_session_service";
+  static final kStopRemoteSessionService = "stop_remote_session_service";
 }
 
 /// flutter/packages/flutter/lib/src/services/keyboard_key.dart -> _keyLabels

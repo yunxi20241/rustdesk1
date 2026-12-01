@@ -40,6 +40,7 @@ import 'package:vector_math/vector_math.dart' show Vector2;
 
 import '../common.dart';
 import '../utils/image.dart' as img;
+import '../utils/mobile_background_reconnect.dart';
 import '../common/widgets/dialog.dart';
 import 'input_model.dart';
 import 'platform_model.dart';
@@ -124,6 +125,7 @@ class FfiModel with ChangeNotifier {
   DateTime? _offlineReconnectStartTime;
   bool _androidDocumentPickerActive = false;
   bool _androidDocumentPickerInterruptedConnection = false;
+  final _mobileBackgroundReconnect = MobileBackgroundReconnect();
   bool _viewOnly = false;
   bool _showMyCursor = false;
   WeakReference<FFI> parent;
@@ -258,6 +260,7 @@ class FfiModel with ChangeNotifier {
     _timer = null;
     _androidDocumentPickerActive = false;
     _androidDocumentPickerInterruptedConnection = false;
+    _mobileBackgroundReconnect.reset();
     resetRestartReconnectState();
     clearPermissions();
     waitForImageTimer?.cancel();
@@ -904,6 +907,18 @@ class FfiModel with ChangeNotifier {
       return;
     }
 
+    if (isMobile &&
+        _mobileBackgroundReconnect.shouldDeferInBackground(
+          type: type is String ? type : null,
+          title: title is String ? title : null,
+          text: text is String ? text : null,
+        )) {
+      _timer?.cancel();
+      _timer = null;
+      resetRestartReconnectState();
+      return;
+    }
+
     // Disable relative mouse mode on any error-type message to ensure cursor is released.
     // This includes connection errors, session-ending messages, elevation errors, etc.
     // Safety: releasing pointer lock on errors prevents the user from being stuck.
@@ -972,6 +987,14 @@ class FfiModel with ChangeNotifier {
       if (!hasRetry) {
         hasRetry = shouldAutoRetryOnOffline(type, title, text);
       }
+      if (!hasRetry && isMobile) {
+        hasRetry = _mobileBackgroundReconnect.shouldAutoRetryAfterResume(
+          type: type is String ? type : null,
+          title: title is String ? title : null,
+          text: text is String ? text : null,
+          hadConnectedPeer: _pi.isSet.isTrue,
+        );
+      }
       showMsgBox(sessionId, type, title, text, link, hasRetry, dialogManager);
     }
   }
@@ -996,6 +1019,22 @@ class FfiModel with ChangeNotifier {
     }
     _androidDocumentPickerInterruptedConnection = false;
     reconnect(parent.target!.dialogManager, sessionId, false);
+  }
+
+  void handleMobileAppLifecycleState(AppLifecycleState state) {
+    if (!isMobile) return;
+    if (MobileBackgroundReconnect.isBackgroundLifecycleState(state)) {
+      _mobileBackgroundReconnect.onBackgrounded();
+      _timer?.cancel();
+      _timer = null;
+      resetRestartReconnectState();
+    } else if (state == AppLifecycleState.resumed) {
+      if (_mobileBackgroundReconnect.onResumed() &&
+          parent.target != null &&
+          parent.target!.closed != true) {
+        reconnect(parent.target!.dialogManager, sessionId, false);
+      }
+    }
   }
 
   /// Auto-retry check for "Remote desktop is offline" error.
@@ -1455,6 +1494,7 @@ class FfiModel with ChangeNotifier {
         _reconnects = 1;
         _offlineReconnectStartTime = null;
         resetRestartReconnectState();
+        _mobileBackgroundReconnect.onConnectionRestored();
         waitForFirstImage.value = true;
         isRefreshing = false;
       }

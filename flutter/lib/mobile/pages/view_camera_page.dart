@@ -97,6 +97,12 @@ class _ViewCameraPageState extends State<ViewCameraPage>
       isSharedPassword: widget.isSharedPassword,
       forceRelay: widget.forceRelay,
     );
+    if (isAndroid) {
+      unawaited(gFFI.invokeMethod(
+        AndroidChannel.kStartRemoteSessionService,
+        '${translate('View camera')} - ${widget.id}',
+      ));
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual, overlays: []);
       gFFI.dialogManager
@@ -124,6 +130,9 @@ class _ViewCameraPageState extends State<ViewCameraPage>
   @override
   Future<void> dispose() async {
     WidgetsBinding.instance.removeObserver(this);
+    if (isAndroid) {
+      unawaited(gFFI.invokeMethod(AndroidChannel.kStopRemoteSessionService));
+    }
     // https://github.com/flutter/flutter/issues/64935
     super.dispose();
     gFFI.dialogManager.hideMobileActionsOverlay(store: false);
@@ -148,7 +157,9 @@ class _ViewCameraPageState extends State<ViewCameraPage>
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {}
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    gFFI.ffiModel.handleMobileAppLifecycleState(state);
+  }
 
   @override
   void didChangeMetrics() {

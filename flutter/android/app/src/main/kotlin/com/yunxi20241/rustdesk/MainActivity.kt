@@ -32,6 +32,7 @@ import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import android.util.DisplayMetrics
 import androidx.annotation.RequiresApi
+import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import org.json.JSONObject
 import com.hjq.permissions.XXPermissions
@@ -265,11 +266,35 @@ class MainActivity : FlutterActivity() {
         // which must not tear down a live session.
         if (isFinishing) {
             FFI.closeAllSessions()
+            stopRemoteSessionService()
         }
         mainService?.let {
             unbindService(serviceConnection)
         }
         super.onDestroy()
+    }
+
+    private fun startRemoteSessionService(text: String?): Boolean {
+        return try {
+            val intent = Intent(this, RemoteSessionService::class.java).apply {
+                if (!text.isNullOrBlank()) {
+                    putExtra(EXT_REMOTE_SESSION_TEXT, text)
+                }
+            }
+            ContextCompat.startForegroundService(this, intent)
+            true
+        } catch (e: Exception) {
+            Log.e(logTag, "Failed to start RemoteSessionService", e)
+            false
+        }
+    }
+
+    private fun stopRemoteSessionService() {
+        try {
+            stopService(Intent(this, RemoteSessionService::class.java))
+        } catch (e: Exception) {
+            Log.e(logTag, "Failed to stop RemoteSessionService", e)
+        }
     }
 
     private val serviceConnection = object : ServiceConnection {
@@ -316,6 +341,13 @@ class MainActivity : FlutterActivity() {
                     } ?: let {
                         result.success(false)
                     }
+                }
+                START_REMOTE_SESSION_SERVICE -> {
+                    result.success(startRemoteSessionService(call.arguments as? String))
+                }
+                STOP_REMOTE_SESSION_SERVICE -> {
+                    stopRemoteSessionService()
+                    result.success(true)
                 }
                 "check_permission" -> {
                     if (call.arguments is String) {
